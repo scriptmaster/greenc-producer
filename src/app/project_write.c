@@ -88,7 +88,7 @@ static void project_write_document(project_writer* writer, const producer_projec
     project_append(writer, ",\n  \"cuts\": ");
     project_write_cuts(writer, project);
     project_append(writer, ",\n  \"audioScore\": ");
-    project_write_score(writer, &project->score);
+    project_write_score(writer, project);
     project_write_library(writer, project);
     project_write_canvas_list(writer, project);
     size_t embedded = data_json_field(json, 0, "embeddedMedia");

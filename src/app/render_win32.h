@@ -31,6 +31,6 @@ HRESULT producer_encoder_finish(producer_encoder* encoder);
 producer_render_picture* producer_render_picture_create(producer_app* app, const producer_canvas* format);
 void producer_render_picture_destroy(producer_render_picture* picture);
 const u8* producer_render_frame(producer_render_picture* picture, f64 time, char error[128]);
-bool producer_render_read_audio(producer_app* app, producer_pcm* tracks, char error[128]);
+bool producer_render_read_audio(producer_app* app, producer_pcm* tracks, char error[128], volatile LONG* stop);
 void producer_render_mix(const producer_app* app, const producer_pcm* tracks, f64 time, i16* pcm, size_t frames);
 DWORD WINAPI producer_render_worker(LPVOID parameter);

@@ -22,6 +22,7 @@ typedef struct {
     f32 volume, pan;
     u8 roll, low, high, count, active;
     u8 instruments[PRODUCER_REGION_INSTRUMENTS];
+    size_t original;  /* JSON token index. Zero for new regions. */
 } producer_region;
 
 typedef struct {
@@ -29,6 +30,7 @@ typedef struct {
     f32 velocity;
     u16 region;
     u8 roll, key;
+    size_t original;  /* JSON token index. Zero for new notes. */
 } producer_note;
 
 typedef struct {

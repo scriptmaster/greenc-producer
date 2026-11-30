@@ -45,11 +45,13 @@ static bool mix_note(const producer_score* score, const producer_note* note, con
     size_t stop = (size_t)fmin((f64)frames, ceil((end - position) * PRODUCER_AUDIO_RATE));
     if (first >= stop) { return false; }
 
+    f64 gain = 5600 * score->master * note->velocity * (region ? region->volume : 1);
+    if (gain <= 0) { return false; }
+
     u8 instrument = region ? region->instruments[region->active] : SCORE_PIANO;
     f64 key = note->key - 69;
     if (instrument == SCORE_BASS) { key -= 12; }
     f64 frequency = 440 * exp2(key / 12);
-    f64 gain = 5600 * score->master * note->velocity * (region ? region->volume : 1);
     f64 pan = region ? region->pan : 0;
     f64 left = gain * (1 - fmax(0, pan)), right = gain * (1 + fmin(0, pan));
     for (size_t i = first; i < stop; ++i) {

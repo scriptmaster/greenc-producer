@@ -23,5 +23,5 @@ struct producer_wave {
 };
 
 bool audio_wave_decode(producer_wave* wave, u64 version, const char* path, u16 peaks[PRODUCER_WAVE_BUCKETS],
-                       producer_pcm* preview, f64* duration, size_t limit);
+                       producer_pcm* preview, f64* duration, size_t limit, volatile LONG* stop);
 DWORD WINAPI producer_wave_thread(LPVOID parameter);

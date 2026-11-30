@@ -1,7 +1,7 @@
 /*
  ** audio_wave_decode_win32.c - 4 functions.
  ** wave_open_pcm - Configure a local media source for 16-bit PCM.
- ** wave_interrupted - Check whether a newer source or shutdown interrupted decoding.
+ ** wave_interrupted - Check for a newer waveform request, shutdown, or export cancellation.
  ** wave_collect - Reduce one decoded PCM block to at most 512 visible peaks.
  ** audio_wave_decode - Compute the selected source waveform without audio files or a subprocess.
  ** See also: audio_wave_win32.h, audio_wave_worker_win32.c.
@@ -38,7 +38,8 @@ static bool wave_open_pcm(IMFSourceReader* reader, u32* channels, u32* rate) {
     return configured && bits == 16 && *channels > 0 && *channels <= 16 && *rate >= 8000 && *rate <= 192000;
 }
 
-static bool wave_interrupted(producer_wave* wave, u64 version) {
+static bool wave_interrupted(producer_wave* wave, u64 version, volatile LONG* stop) {
+    if (stop && InterlockedCompareExchange(stop, 0, 0)) { return true; }
     if (!wave) { return false; }
     EnterCriticalSection(&wave->guard);
     bool interrupted = wave->stopping || wave->request != version;
@@ -77,7 +78,9 @@ static void wave_collect(IMFSample* sample, u16 peaks[PRODUCER_WAVE_BUCKETS], f6
 }
 
 bool audio_wave_decode(producer_wave* wave, u64 version, const char* path, u16 peaks[PRODUCER_WAVE_BUCKETS],
-                       producer_pcm* preview, f64* duration_out, size_t limit) {
+                       producer_pcm* preview, f64* duration_out, size_t limit, volatile LONG* stop) {
+    if (wave_interrupted(wave, version, stop)) { return false; }
+
     wchar_t wide[PRODUCER_PATH];
     if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, wide, PRODUCER_PATH)) { return false; }
 
@@ -97,7 +100,7 @@ bool audio_wave_decode(producer_wave* wave, u64 version, const char* path, u16 p
         frames = (size_t)ceil(duration * rate);
         storage = calloc(frames, channels * sizeof(i16));
     }
-    while (ready && (storage || peaks) && !wave_interrupted(wave, version)) {
+    while (ready && (storage || peaks) && !wave_interrupted(wave, version, stop)) {
         IMFSample* sample = NULL;
         DWORD flags = 0;
         LONGLONG stamp = 0;
@@ -113,7 +116,7 @@ bool audio_wave_decode(producer_wave* wave, u64 version, const char* path, u16 p
         if (flags & MF_SOURCE_READERF_ENDOFSTREAM) { break; }
     }
     IMFSourceReader_Release(reader);
-    if (ready && !wave_interrupted(wave, version)) {
+    if (ready && !wave_interrupted(wave, version, stop)) {
         *preview = (producer_pcm){.data = storage, .frames = storage ? frames : 0, .channels = channels, .rate = rate};
         return true;
     }

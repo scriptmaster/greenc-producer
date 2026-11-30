@@ -211,7 +211,7 @@ static void check_meters(void) {
 }
 
 void sample_transport_check(void);
-void review_checks(void);
+void review_checks(const char* media, const char* output);
 void audio_tempo_check(void);
 
 int main(int argc, char** argv) {
@@ -223,7 +223,7 @@ int main(int argc, char** argv) {
     audio_editor_check();
     timeline_controls_check();
     sample_transport_check();
-    review_checks();
+    review_checks(argv[2], argv[3]);
     audio_tempo_check();
     audio_device_check();
     puts("Project round trip, history, native decode and waveform checks passed.");
