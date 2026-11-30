@@ -34,7 +34,7 @@ static void producer_open_active(producer_app* app) {
     char active[PRODUCER_PATH], path[PRODUCER_PATH], name[PRODUCER_PATH] = {0};
     const char* initial = getenv("GREENCP_START_PROJECT");
     if (initial && strlen(initial) < sizeof(name)) {
-        strcpy(name, initial);
+        snprintf(name, sizeof(name), "%s", initial);
     } else if (producer_path(app->folder, ".active-project", active)) {
         FILE* marker = fopen(active, "rb");
         if (marker) {
