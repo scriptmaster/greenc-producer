@@ -1,0 +1,10 @@
+/build/
+/bin/
+*.exe
+*.msi
+*.msix
+*.pjn
+*.pfx
+*.pem
+.env
+.env.*
