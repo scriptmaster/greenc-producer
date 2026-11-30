@@ -37,6 +37,7 @@ static HRESULT STDMETHODCALLTYPE read_sample(IMFSourceReader* reader, DWORD stre
 void review_audio_cancellation(void) {
     static IMFSourceReaderVtbl reader_methods = {.ReadSample = read_sample};
     cancellation_reader fixture = {.reader = {.lpVtbl = &reader_methods}};
+    assert(SUCCEEDED(CoInitializeEx(NULL, COINIT_MULTITHREADED)));
     assert(SUCCEEDED(MFStartup(MF_VERSION, MFSTARTUP_FULL)));
     assert(SUCCEEDED(MFCreateSample(&fixture.sample)));
     IMFMediaBuffer* buffer = NULL;
@@ -56,4 +57,5 @@ void review_audio_cancellation(void) {
     assert(fixture.reads == 2 && peaks[0] == 8192 && !pcm.data && !pcm.frames);
     IMFSample_Release(fixture.sample);
     MFShutdown();
+    CoUninitialize();
 }
