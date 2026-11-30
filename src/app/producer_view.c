@@ -71,7 +71,6 @@ void producer_draw_library(producer_app* app) {
 
 void producer_draw(producer_app* app) {
     static const char* tabs[] = {"Sampling", "Timeline", "Text", "Audio", "Render", "Live"};
-    static const i32 widths[] = {72, 66, 43, 53, 60, 53};
     const producer_geometry* g = &app->geometry;
     producer_fill(app, (producer_rect){0, 0, g->width, g->height}, COLOR_BG);
     producer_draw_header(app);
@@ -80,10 +79,8 @@ void producer_draw(producer_app* app) {
         producer_fill(app, g->body, COLOR_BORDER);
         producer_fill(app, (producer_rect){g->body.x + 1, g->body.y + 1, g->body.w - 2, g->body.h - 2}, COLOR_PANEL);
     }
-    i32 x = 179;
-    for (size_t i = 0; i < sizeof(widths) / sizeof(widths[0]); ++i) {
-        producer_box(app, (producer_rect){x, 46, widths[i], 25}, tabs[i], (size_t)app->tab == i);
-        x += widths[i];
+    for (size_t i = 0; i < sizeof(tabs) / sizeof(*tabs); ++i) {
+        producer_box(app, producer_tab_area((producer_tab)i), tabs[i], (size_t)app->tab == i);
     }
 
     if (app->tab == PRODUCER_SAMPLING) {

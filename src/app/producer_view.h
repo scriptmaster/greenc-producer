@@ -1,5 +1,6 @@
 /*
- ** producer_view.h - 7 functions.
+ ** producer_view.h - 8 functions.
+ ** producer_tab_area - Return a top-level tab's visible and clickable rectangle.
  ** producer_draw_header - Draw project actions, memory and source header.
  ** producer_draw_library - Draw existing sources and their local status.
  ** producer_draw_sampling - Draw the selected split layout and cue range.
@@ -14,6 +15,7 @@
 #include "producer_paint.h"
 #include "producer_video.h"
 
+producer_rect producer_tab_area(producer_tab tab);
 void producer_draw_header(producer_app* app);
 void producer_draw_library(producer_app* app);
 void producer_draw_sampling(producer_app* app);

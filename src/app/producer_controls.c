@@ -1,12 +1,13 @@
 /*
- ** producer_controls.c - 3 functions.
+ ** producer_controls.c - 4 functions.
  ** producer_fill - Fill one rectangle inside the native framebuffer.
  ** producer_box - Paint a dark or gold compact action button.
+ ** producer_tab_area - Align the visible tabs with their hit targets.
  ** producer_layout - Calculate tab, library, preview, range and timeline rectangles.
  ** See also: producer.h, producer_paint.h, producer_view.c.
  */
 
-#include "producer_paint.h"
+#include "producer_view.h"
 #include <math.h>
 
 void producer_fill(producer_app* app, producer_rect area, u32 color) {
@@ -18,6 +19,14 @@ void producer_box(producer_app* app, producer_rect area, const char* text, bool 
     producer_shape(app->painter, (producer_rect){area.x + 1, area.y + 1, area.w - 2, area.h - 2}, 2,
         selected ? COLOR_SELECTED : COLOR_BUTTON);
     producer_text(app->painter, area, text, selected ? 0xfff1c4u : COLOR_INK, true);
+}
+
+producer_rect producer_tab_area(producer_tab tab) {
+    static const i32 edges[] = {179, 251, 317, 360, 413, 473, 526};
+    size_t i = (size_t)tab;
+    if (i >= sizeof(edges) / sizeof(*edges) - 1) { return (producer_rect){0}; }
+
+    return (producer_rect){edges[i], 46, edges[i + 1] - edges[i], 25};
 }
 
 void producer_layout(producer_app* app) {

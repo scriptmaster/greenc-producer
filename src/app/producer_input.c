@@ -94,11 +94,11 @@ static void producer_press(producer_app* app, const ui_input* input) {
         return;
     }
 
-    if (input->y >= 46 && input->y < 71 && input->x >= 179 && input->x < 526) {
-        i32 x = input->x;
-        producer_change_tab(app, x < 251 ? PRODUCER_SAMPLING : x < 317 ? PRODUCER_TIMELINE :
-            x < 360 ? PRODUCER_TEXT : x < 413 ? PRODUCER_AUDIO : x < 473 ? PRODUCER_RENDER : PRODUCER_LIVE);
-        return;
+    for (producer_tab tab = PRODUCER_SAMPLING; tab <= PRODUCER_LIVE; ++tab) {
+        if (producer_hit(producer_tab_area(tab), input)) {
+            producer_change_tab(app, tab);
+            return;
+        }
     }
 
     if (producer_hit(g->transport, input)) {
