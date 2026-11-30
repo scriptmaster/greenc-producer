@@ -20,9 +20,11 @@ bool producer_render_read_audio(producer_app* app, producer_pcm* tracks, char er
     for (size_t i = 0; i < app->project.source_count; ++i) {
         if (!used[i]) { continue; }
         char path[PRODUCER_PATH];
+        wchar_t wide[PRODUCER_PATH];
         f64 duration = 0;
         if (!producer_path(app->folder, app->project.sources[i].file, path) ||
-            GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES) {
+            !MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, wide, PRODUCER_PATH) ||
+            GetFileAttributesW(wide) == INVALID_FILE_ATTRIBUTES) {
             snprintf(error, 128, "Source file missing: %.99s", app->project.sources[i].file);
             return false;
         }

@@ -1,6 +1,7 @@
 /*
- ** video_trim_win32.c - 4 functions.
+ ** video_trim_win32.c - 5 functions.
  ** video_store_sample - Copy the selected Windows media sample into RAM.
+ ** video_trim_work_allowed - Stop stale or over-budget trim work.
  ** video_scan_trim - Find the first or last sample in the marked interval.
  ** video_decode_trim - Resolve a trim boundary using native frame timestamps.
  ** producer_video_paint_trim - Display the inspected boundary frame.
@@ -12,6 +13,13 @@
 #include "producer_view.h"
 #include <math.h>
 #include <string.h>
+
+typedef enum { TRIM_EMPTY, TRIM_READY, TRIM_STOPPED } trim_result;
+typedef struct {
+    producer_video* worker;
+    u64 serial, deadline;
+    size_t reads;
+} trim_budget;
 
 bool video_store_sample(producer_decoder* decoder, IMFSample* sample, LONGLONG time) {
     IMFMediaBuffer* buffer = NULL;
@@ -26,17 +34,29 @@ bool video_store_sample(producer_decoder* decoder, IMFSample* sample, LONGLONG t
     return copied;
 }
 
-static bool video_scan_trim(producer_decoder* decoder, producer_frame_range range, f64 seek) {
-    if (!video_seek(decoder, seek)) { return false; }
+static bool video_trim_work_allowed(const trim_budget* budget) {
+    if (!budget->reads || GetTickCount64() >= budget->deadline) { return false; }
+    if (!budget->worker) { return true; }
+
+    producer_video* worker = budget->worker;
+    EnterCriticalSection(&worker->guard);
+    bool current = !worker->stopping && worker->serial == budget->serial;
+    LeaveCriticalSection(&worker->guard);
+    return current;
+}
+
+static trim_result video_scan_trim(producer_decoder* decoder, producer_frame_range range, f64 seek, trim_budget* budget) {
+    if (!video_trim_work_allowed(budget) || !video_seek(decoder, seek)) { return TRIM_STOPPED; }
 
     IMFSample* chosen = NULL;
     LONGLONG chosen_time = 0;
-    HRESULT result;
-    for (;;) {
+    bool reached_boundary = false;
+    while (video_trim_work_allowed(budget)) {
+        --budget->reads;
         DWORD flags = 0;
         LONGLONG time = 0;
         IMFSample* sample = NULL;
-        result = IMFSourceReader_ReadSample(decoder->reader, MF_SOURCE_READER_FIRST_VIDEO_STREAM,
+        HRESULT result = IMFSourceReader_ReadSample(decoder->reader, MF_SOURCE_READER_FIRST_VIDEO_STREAM,
             0, NULL, &flags, &time, &sample);
         f64 stamp = (f64)time / 10000000.0;
         bool at_end = sample && stamp >= range.end;
@@ -44,27 +64,35 @@ static bool video_scan_trim(producer_decoder* decoder, producer_frame_range rang
             if (chosen) { IMFSample_Release(chosen); }
             chosen = sample;
             chosen_time = time;
-            if (range.edge == FRAME_TRIM_IN) { break; }
         } else if (sample) {
             IMFSample_Release(sample);
         }
-        if (FAILED(result) || (flags & MF_SOURCE_READERF_ENDOFSTREAM) || at_end) { break; }
+        if (FAILED(result)) { break; }
+        if ((range.edge == FRAME_TRIM_IN && chosen) || (flags & MF_SOURCE_READERF_ENDOFSTREAM) || at_end) {
+            reached_boundary = true;
+            break;
+        }
     }
 
-    if (!chosen) { return false; }
-    bool copied = SUCCEEDED(result) && video_store_sample(decoder, chosen, chosen_time);
-    IMFSample_Release(chosen);
-    return copied;
+    trim_result status = reached_boundary ? TRIM_EMPTY : TRIM_STOPPED;
+    if (chosen) {
+        if (reached_boundary) { status = video_store_sample(decoder, chosen, chosen_time) ? TRIM_READY : TRIM_STOPPED; }
+        IMFSample_Release(chosen);
+    }
+    return status;
 }
 
-bool video_decode_trim(producer_decoder* decoder, producer_frame_range range) {
+bool video_decode_trim(producer_decoder* decoder, producer_frame_range range, producer_video* worker, u64 serial) {
     if (range.end <= range.start) { return false; }
 
     // A long range usually needs only a seek near Out. Search from In if a sparse stream has no frame there.
     f64 first = fmax(0, range.start - .05);
     f64 seek = range.edge == FRAME_TRIM_OUT ? fmax(first, range.end - 1) : first;
     decoder->needs_seek = true;
-    return video_scan_trim(decoder, range, seek) || (seek > first && video_scan_trim(decoder, range, first));
+    trim_budget budget = {.worker = worker, .serial = serial, .deadline = GetTickCount64() + 1500, .reads = 960};
+    trim_result result = video_scan_trim(decoder, range, seek, &budget);
+    if (result == TRIM_EMPTY && seek > first) { result = video_scan_trim(decoder, range, first, &budget); }
+    return result == TRIM_READY;
 }
 
 void producer_video_paint_trim(producer_video* video, const char* path, producer_frame_range range,
@@ -82,6 +110,6 @@ void producer_video_paint_trim(producer_video* video, const char* path, producer
     }
     LeaveCriticalSection(&video->guard);
     if (!exact) {
-        producer_text(target, area, settled ? "No included video frame" : "Seeking frame…", COLOR_INK, true);
+        producer_text(target, area, settled ? "No trim frame available" : "Seeking frame…", COLOR_INK, true);
     }
 }

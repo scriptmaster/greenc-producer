@@ -31,15 +31,19 @@ static f64 instrument_wave(u8 instrument, u8 key, f64 t, f64 angle, f64 noise) {
     }
 }
 
-static void mix_note(const producer_score* score, const producer_note* note, const producer_region* region,
+static bool mix_note(const producer_score* score, const producer_note* note, const producer_region* region,
                      f64 seconds_per_beat, f64 position, f32* stereo, size_t frames) {
-    if (region && (note->key < region->low || note->key > region->high)) { return; }
+    if (region && (note->key < region->low || note->key > region->high)) { return false; }
 
     f64 origin = note->beat * seconds_per_beat;
     f64 begin = region ? fmax(origin, region->start * seconds_per_beat) : origin;
     f64 end = (note->beat + note->length) * seconds_per_beat;
     if (region) { end = fmin(end, region->end * seconds_per_beat); }
-    if (end <= begin || end <= position || begin >= position + (f64)frames / PRODUCER_AUDIO_RATE) { return; }
+    if (end <= begin || end <= position || begin >= position + (f64)frames / PRODUCER_AUDIO_RATE) { return false; }
+
+    size_t first = (size_t)fmax(0, ceil((begin - position) * PRODUCER_AUDIO_RATE));
+    size_t stop = (size_t)fmin((f64)frames, ceil((end - position) * PRODUCER_AUDIO_RATE));
+    if (first >= stop) { return false; }
 
     u8 instrument = region ? region->instruments[region->active] : SCORE_PIANO;
     f64 key = note->key - 69;
@@ -48,8 +52,6 @@ static void mix_note(const producer_score* score, const producer_note* note, con
     f64 gain = 5600 * score->master * note->velocity * (region ? region->volume : 1);
     f64 pan = region ? region->pan : 0;
     f64 left = gain * (1 - fmax(0, pan)), right = gain * (1 + fmin(0, pan));
-    size_t first = (size_t)fmax(0, ceil((begin - position) * PRODUCER_AUDIO_RATE));
-    size_t stop = (size_t)fmin((f64)frames, ceil((end - position) * PRODUCER_AUDIO_RATE));
     for (size_t i = first; i < stop; ++i) {
         f64 time = position + (f64)i / PRODUCER_AUDIO_RATE;
         f64 t = time - origin;
@@ -62,6 +64,7 @@ static void mix_note(const producer_score* score, const producer_note* note, con
         stereo[i * 2] += (f32)(sample * left);
         stereo[i * 2 + 1] += (f32)(sample * right);
     }
+    return true;
 }
 
 void producer_synth_mix(const producer_score* score, f64 position, f32* stereo, size_t frames) {
@@ -72,7 +75,6 @@ void producer_synth_mix(const producer_score* score, f64 position, f32* stereo, 
         const producer_note* note = &score->note[i];
         if (note->beat * seconds_per_beat >= end || (note->beat + note->length) * seconds_per_beat <= position) { continue; }
         const producer_region* region = note->region < score->regions ? &score->region[note->region] : NULL;
-        mix_note(score, note, region, seconds_per_beat, position, stereo, frames);
-        ++voices;
+        if (mix_note(score, note, region, seconds_per_beat, position, stereo, frames)) { ++voices; }
     }
 }

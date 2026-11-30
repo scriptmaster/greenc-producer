@@ -10,7 +10,10 @@
 
 bool producer_render_action(producer_app* app, const producer_render_row* row, bool folder) {
     char path[PRODUCER_PATH];
-    if (!producer_path(app->folder, row->file, path) || GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES) {
+    wchar_t wide[PRODUCER_PATH];
+    if (!producer_path(app->folder, row->file, path) ||
+        !MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, wide, PRODUCER_PATH) ||
+        GetFileAttributesW(wide) == INVALID_FILE_ATTRIBUTES) {
         producer_status(app, "The rendered file is missing.");
         return false;
     }
@@ -25,9 +28,6 @@ bool producer_render_action(producer_app* app, const producer_render_row* row, b
         producer_toggle(app, PREVIEW_SOURCE);
         return true;
     }
-
-    wchar_t wide[PRODUCER_PATH];
-    if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, wide, PRODUCER_PATH)) { return false; }
 
     HRESULT com = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
     PIDLIST_ABSOLUTE item = NULL;

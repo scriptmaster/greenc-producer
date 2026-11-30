@@ -35,7 +35,7 @@ build/producer-icon.o: assets/producer.rc assets/producer.ico assets/live-platte
 $(BINARY): build/main.c $(GENERATED) $(wildcard src/app/*.h) $(UI_SOURCES) $(JSON_SOURCES) build/producer-icon.o | bin
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(filter %.c %.o,$^) -mwindows -o "$@" $(LDLIBS)
 
-bin/producer_checks.exe: test/producer_checks.c test/audio_editor_checks.c test/transport_checks.c $(GENERATED) $(wildcard src/app/*.h) $(UI_SOURCES) $(JSON_SOURCES) | bin
+bin/producer_checks.exe: test/producer_checks.c test/audio_editor_checks.c test/transport_checks.c test/review_checks.c $(GENERATED) $(wildcard src/app/*.h) $(UI_SOURCES) $(JSON_SOURCES) | bin
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(filter %.c,$^) -o "$@" $(LDLIBS)
 
 bin/producer_capture.exe: test/producer_capture.c test/live_checks.c $(GENERATED) $(wildcard src/app/*.h) $(UI_SOURCES) $(JSON_SOURCES) build/producer-icon.o | bin

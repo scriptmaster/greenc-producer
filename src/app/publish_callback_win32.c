@@ -1,5 +1,5 @@
 /*
- ** publish_callback_win32.c - 4 functions.
+ ** publish_callback_win32.c - 5 functions.
  ** Accept a state-checked browser authorization callback on IPv4 loopback.
  ** See also: publish_oauth_win32.c, publish_win32.h.
  */
@@ -40,6 +40,36 @@ static bool callback_query(const char* query, const char* name, char* value, siz
     return false;
 }
 
+static bool callback_read_line(SOCKET client, char* request, size_t capacity, u64 deadline, volatile LONG* stop) {
+    u64 client_deadline = GetTickCount64() + 2000;
+    if (deadline < client_deadline) { client_deadline = deadline; }
+
+    size_t used = 0;
+    while (used < capacity - 1 && GetTickCount64() < client_deadline && !InterlockedCompareExchange(stop, 0, 0)) {
+        fd_set readable;
+        FD_ZERO(&readable);
+        FD_SET(client, &readable);
+        struct timeval wait = {0, 100000};
+        i32 ready = select(0, &readable, NULL, NULL, &wait);
+        if (ready < 0) { return false; }
+        if (!ready) { continue; }
+
+        i32 count = recv(client, request + used, (i32)(capacity - used - 1), 0);
+        if (count == SOCKET_ERROR && WSAGetLastError() == WSAEWOULDBLOCK) { continue; }
+        if (count <= 0) { return false; }
+
+        used += (size_t)count;
+        request[used] = '\0';
+        char* end = strstr(request, "\r\n");
+        if (end) {
+            *end = '\0';
+            return GetTickCount64() < client_deadline && !InterlockedCompareExchange(stop, 0, 0);
+        }
+    }
+
+    return false;
+}
+
 UINT_PTR publish_listen(u16 port, u16* bound) {
     SOCKET socket_id = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (socket_id == INVALID_SOCKET) { return (UINT_PTR)INVALID_SOCKET; }
@@ -70,18 +100,15 @@ bool publish_callback(UINT_PTR socket_id, const char* state, char* code, size_t 
         SOCKET client = accept(server, NULL, NULL);
         if (client == INVALID_SOCKET) { continue; }
 
-        DWORD timeout = 700;
-        setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, (const char*)&timeout, sizeof(timeout));
-        setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, (const char*)&timeout, sizeof(timeout));
-        char request[4096] = {0}, value[96];
-        size_t used = 0;
-        while (used < sizeof(request) - 1 && !strstr(request, "\r\n")) {
-            i32 n = recv(client, request + used, (i32)(sizeof(request) - used - 1), 0);
-            if (n <= 0) { break; }
-            used += (size_t)n;
+        u_long nonblocking = 1;
+        if (ioctlsocket(client, FIONBIO, &nonblocking) != 0) {
+            closesocket(client);
+            continue;
         }
-        bool match = !strncmp(request, "GET /callback?", 14) && callback_query(request + 14, "state", value, sizeof(value)) &&
-            !strcmp(value, state);
+        char request[4096] = {0}, value[96];
+        bool complete = callback_read_line(client, request, sizeof(request), deadline, stop);
+        bool match = complete && !strncmp(request, "GET /callback?", 14) &&
+            callback_query(request + 14, "state", value, sizeof(value)) && !strcmp(value, state);
         bool authorized = match && callback_query(request + 14, "code", code, cap);
         const char* body = authorized ? "Return to GreenC Producer to finish connecting." : "Sign-in was declined or expired.";
         char reply[260];

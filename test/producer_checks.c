@@ -102,15 +102,21 @@ static void check_video(const char* media, const char* output) {
     assert(fclose(stream) == 0);
     printf("Native frame is %u x %u at %.3f seconds.\n", video.width, video.height, video.position);
 
-    assert(video_decode_trim(&video, (producer_frame_range){14.65, 14.75, FRAME_TRIM_IN}));
+    assert(video_decode_trim(&video, (producer_frame_range){14.65, 14.75, FRAME_TRIM_IN}, NULL, 0));
     assert(fabs(video.position - 14.6666667) < 1e-6);
-    assert(video_decode_trim(&video, (producer_frame_range){14.65, 14.75, FRAME_TRIM_OUT}));
+    assert(video_decode_trim(&video, (producer_frame_range){14.65, 14.75, FRAME_TRIM_OUT}, NULL, 0));
     assert(fabs(video.position - 14.7333333) < 1e-6);
-    assert(video_decode_trim(&video, (producer_frame_range){14.65, 14.7, FRAME_TRIM_OUT}));
+    assert(video_decode_trim(&video, (producer_frame_range){14.65, 14.7, FRAME_TRIM_OUT}, NULL, 0));
     assert(fabs(video.position - 14.6666667) < 1e-6);
-    assert(video_decode_trim(&video, (producer_frame_range){14.7, 14.75, FRAME_TRIM_IN}));
+    assert(video_decode_trim(&video, (producer_frame_range){14.7, 14.75, FRAME_TRIM_IN}, NULL, 0));
     assert(fabs(video.position - 14.7) < 1e-6);
-    assert(!video_decode_trim(&video, (producer_frame_range){14.71, 14.72, FRAME_TRIM_OUT}));
+    assert(!video_decode_trim(&video, (producer_frame_range){14.71, 14.72, FRAME_TRIM_OUT}, NULL, 0));
+    producer_video worker = {.serial = 2};
+    InitializeCriticalSection(&worker.guard);
+    assert(!video_decode_trim(&video, (producer_frame_range){14.65, 14.75, FRAME_TRIM_OUT}, &worker, 1));
+    worker.stopping = true;
+    assert(!video_decode_trim(&video, (producer_frame_range){14.65, 14.75, FRAME_TRIM_OUT}, &worker, 2));
+    DeleteCriticalSection(&worker.guard);
     assert(video_decode_frame(&video, 14.65));
     assert(fabs(video.position - 14.6333333) < 1e-6);
     puts("Native trim selects the first and last included timestamps and restores normal seeking.");
@@ -205,6 +211,7 @@ static void check_meters(void) {
 }
 
 void sample_transport_check(void);
+void review_checks(void);
 void audio_tempo_check(void);
 
 int main(int argc, char** argv) {
@@ -216,6 +223,7 @@ int main(int argc, char** argv) {
     audio_editor_check();
     timeline_controls_check();
     sample_transport_check();
+    review_checks();
     audio_tempo_check();
     audio_device_check();
     puts("Project round trip, history, native decode and waveform checks passed.");

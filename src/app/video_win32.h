@@ -47,7 +47,7 @@ bool video_decode_open(producer_decoder* decoder, const char* path);
 void video_decode_close(producer_decoder* decoder);
 bool video_decode_frame(producer_decoder* decoder, f64 seconds);
 bool video_seek(producer_decoder* decoder, f64 seconds);
-bool video_decode_trim(producer_decoder* decoder, producer_frame_range range);
+bool video_decode_trim(producer_decoder* decoder, producer_frame_range range, producer_video* worker, u64 serial);
 bool video_store_sample(producer_decoder* decoder, IMFSample* sample, LONGLONG time);
 bool video_copy_pixels(IMFMediaBuffer* buffer, producer_decoder* decoder);
 DWORD WINAPI video_thread(LPVOID parameter);

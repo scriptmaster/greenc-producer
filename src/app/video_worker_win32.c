@@ -57,7 +57,8 @@ DWORD WINAPI video_thread(LPVOID parameter) {
             opened = video_decode_open(&decoded, path);
         }
         bool trimming = range.edge != FRAME_PLAYBACK;
-        bool ready = opened && (trimming ? video_decode_trim(&decoded, range) : video_decode_frame(&decoded, requested));
+        bool ready = opened && (trimming ? video_decode_trim(&decoded, range, video, serial) :
+            video_decode_frame(&decoded, requested));
 
         EnterCriticalSection(&video->guard);
         bool current = serial == video->serial;
