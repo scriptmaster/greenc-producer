@@ -1,5 +1,19 @@
 # GreenC Producer
 
+GreenC Producer is a native Windows editor for video, audio production, and live DJ sets.
+
+<p>
+  <a href="https://github.com/scriptmaster/greenc-producer"><img src="assets/badges/source.png" height="23" alt="Public GitHub source"></a>
+  <a href="https://github.com/scriptmaster/greenc-producer/actions/runs/46347441537/job/141612968763"><img src="assets/badges/defender.png" height="23" alt="Microsoft Defender found no threats in the tested release"></a>
+  <a href="https://github.com/scriptmaster/greenc-producer/actions/runs/46347441537/job/141612968428"><img src="assets/badges/osv.png" height="23" alt="OSV.dev returned zero matches for the queried reference"></a>
+  <a href="https://github.com/scriptmaster/greenc-producer/actions/workflows/security.yml"><img src="assets/badges/codeql.png" height="23" alt="CodeQL source analysis"></a>
+  <a href="https://github.com/scriptmaster/greenc-producer/pull/1#pullrequestreview-6106599086"><img src="assets/badges/copilot.png" height="23" alt="GitHub Copilot review"></a>
+</p>
+
+[Windows downloads](https://producer.in.msheriff.com/downloads/) · [Quick start](https://producer.in.msheriff.com/docs/) · [Support](https://producer.in.msheriff.com/support.html) · [Dated security evidence](https://producer.in.msheriff.com/security.html)
+
+## Build from source
+
 Build with the GreenC compiler and MinGW-w64 GCC on Windows. Run `make` from this directory. The default `GREENC_ROOT` is `C:/Projects/greenc`. The build lowers the GreenC entry point and app modules to C and links the native `greenc_producer.exe` in this directory. The runtime uses Windows system libraries.
 
 The [GreenC compiler repository](https://github.com/scriptmaster/greenc) supplies the compiler and Windows support libraries. The app's JSON reader is under `vendor/data-json`. Build outputs and personal media are excluded from this source repository.
