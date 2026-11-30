@@ -4,6 +4,7 @@
  ** check_callback - Confirm a complete loopback request and clean cancellation.
  ** check_voice_budget - Confirm excluded and silent notes do not consume synth voices.
  ** check_score_extensions - Keep unknown fields attached to their score, region, and note.
+ ** review_audio_cancellation - Test cancellation after a decoded PCM block.
  ** review_checks - Run the targeted code review regressions.
  ** See also: publish_callback_win32.c, producer_synth.c, producer_checks.c.
  */
@@ -17,6 +18,8 @@
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>
+
+void review_audio_cancellation(void);
 
 typedef struct {
     UINT_PTR server;
@@ -140,5 +143,6 @@ void review_checks(const char* media, const char* output) {
     f64 duration = -1;
     assert(!audio_wave_decode(NULL, 0, media, NULL, &pcm, &duration, SIZE_MAX, &stop));
     assert(!pcm.data && duration == -1);
+    review_audio_cancellation();
     puts("Callback, voice budget, score extension preservation, and cancelled audio decoding checks passed.");
 }
