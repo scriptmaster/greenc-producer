@@ -22,4 +22,4 @@ size_t producer_score_region_at(const producer_score* score, size_t roll, f64 be
 bool producer_score_duplicate(producer_score* score, size_t region, size_t roll, f64 beat);
 bool project_read_score(producer_project* project);
 bool project_import_music(producer_project* project);
-void project_write_score(project_writer* writer, const producer_score* score);
+void project_write_score(project_writer* writer, const producer_project* project);

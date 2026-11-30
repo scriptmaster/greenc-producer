@@ -33,7 +33,7 @@ DWORD WINAPI producer_wave_thread(LPVOID parameter) {
         u16 peaks[PRODUCER_WAVE_BUCKETS] = {0};
         producer_pcm pcm = {0};
         f64 duration = 0;
-        bool decoded = audio_wave_decode(wave, version, path, peaks, &pcm, &duration, pcm_limit);
+        bool decoded = audio_wave_decode(wave, version, path, peaks, &pcm, &duration, pcm_limit, NULL);
         EnterCriticalSection(&wave->guard);
         if (version == wave->request && !wave->stopping) {
             memcpy(wave->peaks, peaks, sizeof(peaks));

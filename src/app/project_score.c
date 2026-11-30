@@ -9,9 +9,11 @@
 
 #include "producer_score.h"
 #include "project_fields.h"
+#include "project_write.h"
 #include <math.h>
 
 static void read_region(const data_json* json, size_t i, producer_region* region, size_t rolls) {
+    region->original = i;
     region->start = fmax(0, fmin(14399.75, project_number(json, i, "start", 0)));
     region->end = fmax(region->start + .25, project_number(json, i, "end", region->start + 4));
     region->end = fmin(14400, region->end);
@@ -35,6 +37,7 @@ static void read_region(const data_json* json, size_t i, producer_region* region
 }
 
 static void read_note(const data_json* json, size_t i, producer_score* score, producer_note* note) {
+    note->original = i;
     f64 region = project_number(json, i, "region", -1);
     note->region = region >= 0 && region < (f64)score->regions ? (u16)region : PRODUCER_NO_REGION;
     note->roll = note->region == PRODUCER_NO_REGION ?
@@ -69,7 +72,14 @@ bool project_read_score(producer_project* project) {
     return true;
 }
 
-void project_write_score(project_writer* writer, const producer_score* score) {
+void project_write_score(project_writer* writer, const producer_project* project) {
+    static const char* const score_keys[] = {"bpm", "master", "metronome", "rolls", "regions", "notes"};
+    static const char* const region_keys[] = {
+        "start", "end", "roll", "low", "high", "volume", "pan", "active", "instruments"
+    };
+    static const char* const note_keys[] = {"beat", "length", "key", "velocity", "roll", "region"};
+    const producer_score* score = &project->score;
+    const data_json* json = &project->json;
     project_append(writer, "{ \"bpm\": %.9g, \"master\": %.9g, \"metronome\": %s, \"rolls\": %zu, \"regions\": [",
         producer_score_bpm(score), score->master, score->metronome ? "true" : "false", score->rolls ? score->rolls : 1);
     for (size_t i = 0; i < score->regions; ++i) {
@@ -79,14 +89,28 @@ void project_write_score(project_writer* writer, const producer_score* score) {
             i ? "," : "", r->start, r->end, (u32)r->roll, (u32)r->low, (u32)r->high,
             r->volume, r->pan, (u32)r->active);
         for (u8 k = 0; k < r->count; ++k) { project_append(writer, "%s%u", k ? ", " : "", (u32)r->instruments[k]); }
-        project_append(writer, "] }");
+        project_append(writer, "]");
+        bool comma = true;
+        if (r->original) {
+            project_keep_fields(writer, json, r->original, region_keys, sizeof(region_keys) / sizeof(*region_keys), &comma);
+        }
+        project_append(writer, " }");
     }
     project_append(writer, "], \"notes\": [");
     for (size_t i = 0; i < score->notes; ++i) {
         const producer_note* n = &score->note[i];
         project_append(writer, "%s\n    { \"beat\": %.9g, \"length\": %.9g, \"key\": %u, \"velocity\": %.9g, "
-            "\"roll\": %u, \"region\": %d }", i ? "," : "", n->beat, n->length,
+            "\"roll\": %u, \"region\": %d", i ? "," : "", n->beat, n->length,
             (u32)n->key, n->velocity, (u32)n->roll, n->region == PRODUCER_NO_REGION ? -1 : (i32)n->region);
+        bool comma = true;
+        if (n->original) {
+            project_keep_fields(writer, json, n->original, note_keys, sizeof(note_keys) / sizeof(*note_keys), &comma);
+        }
+        project_append(writer, " }");
     }
-    project_append(writer, "] }");
+    project_append(writer, "]");
+    bool comma = true;
+    project_keep_fields(writer, json, data_json_field(json, 0, "audioScore"),
+        score_keys, sizeof(score_keys) / sizeof(*score_keys), &comma);
+    project_append(writer, " }");
 }

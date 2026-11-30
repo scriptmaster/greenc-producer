@@ -10,7 +10,7 @@
 #include <math.h>
 #include <stdio.h>
 
-bool producer_render_read_audio(producer_app* app, producer_pcm* tracks, char error[128]) {
+bool producer_render_read_audio(producer_app* app, producer_pcm* tracks, char error[128], volatile LONG* stop) {
     bool used[PRODUCER_MAX_ITEMS] = {0};
     for (size_t i = 0; i < app->project.clip_count; ++i) {
         const producer_clip* clip = &app->project.clips[i];
@@ -18,6 +18,7 @@ bool producer_render_read_audio(producer_app* app, producer_pcm* tracks, char er
     }
     size_t remaining = 256u * 1024 * 1024;
     for (size_t i = 0; i < app->project.source_count; ++i) {
+        if (InterlockedCompareExchange(stop, 0, 0)) { return false; }
         if (!used[i]) { continue; }
         char path[PRODUCER_PATH];
         wchar_t wide[PRODUCER_PATH];
@@ -28,14 +29,14 @@ bool producer_render_read_audio(producer_app* app, producer_pcm* tracks, char er
             snprintf(error, 128, "Source file missing: %.99s", app->project.sources[i].file);
             return false;
         }
-        if (!audio_wave_decode(NULL, 0, path, NULL, &tracks[i], &duration, remaining)) { continue; }
+        if (!audio_wave_decode(NULL, 0, path, NULL, &tracks[i], &duration, remaining, stop)) { continue; }
         if (!tracks[i].data) {
             snprintf(error, 128, "Audio exceeds this export's decoded audio budget: %.74s", app->project.sources[i].file);
             return false;
         }
         remaining -= tracks[i].frames * tracks[i].channels * sizeof(i16);
     }
-    return true;
+    return !InterlockedCompareExchange(stop, 0, 0);
 }
 
 void producer_render_mix(const producer_app* app, const producer_pcm* tracks, f64 time, i16* pcm, size_t frames) {

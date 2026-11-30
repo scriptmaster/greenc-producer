@@ -1,8 +1,9 @@
 /*
- ** audio_wave_decode_win32.c - 4 functions.
+ ** audio_wave_decode_win32.c - 5 functions.
  ** wave_open_pcm - Configure a local media source for 16-bit PCM.
- ** wave_interrupted - Check whether a newer source or shutdown interrupted decoding.
+ ** wave_interrupted - Check for a newer waveform request, shutdown, or export cancellation.
  ** wave_collect - Reduce one decoded PCM block to at most 512 visible peaks.
+ ** audio_wave_read_pcm - Read PCM from a configured source reader with cancellation.
  ** audio_wave_decode - Compute the selected source waveform without audio files or a subprocess.
  ** See also: audio_wave_win32.h, audio_wave_worker_win32.c.
  */
@@ -38,7 +39,8 @@ static bool wave_open_pcm(IMFSourceReader* reader, u32* channels, u32* rate) {
     return configured && bits == 16 && *channels > 0 && *channels <= 16 && *rate >= 8000 && *rate <= 192000;
 }
 
-static bool wave_interrupted(producer_wave* wave, u64 version) {
+static bool wave_interrupted(producer_wave* wave, u64 version, volatile LONG* stop) {
+    if (stop && InterlockedCompareExchange(stop, 0, 0)) { return true; }
     if (!wave) { return false; }
     EnterCriticalSection(&wave->guard);
     bool interrupted = wave->stopping || wave->request != version;
@@ -76,8 +78,44 @@ static void wave_collect(IMFSample* sample, u16 peaks[PRODUCER_WAVE_BUCKETS], f6
     IMFMediaBuffer_Release(buffer);
 }
 
+bool audio_wave_read_pcm(IMFSourceReader* reader, producer_wave* wave, u64 version, u16 peaks[PRODUCER_WAVE_BUCKETS],
+                         producer_pcm* preview, f64 duration, size_t limit, volatile LONG* stop) {
+    u32 channels = preview->channels, rate = preview->rate;
+    size_t frames = 0;
+    i16* storage = NULL;
+    if (ceil(duration * rate) * channels * sizeof(i16) <= limit) {
+        frames = (size_t)ceil(duration * rate);
+        storage = calloc(frames, channels * sizeof(i16));
+    }
+    bool ready = true;
+    while (ready && (storage || peaks) && !wave_interrupted(wave, version, stop)) {
+        IMFSample* sample = NULL;
+        DWORD flags = 0;
+        LONGLONG stamp = 0;
+        HRESULT result = IMFSourceReader_ReadSample(reader, MF_SOURCE_READER_FIRST_AUDIO_STREAM, 0, NULL, &flags, &stamp, &sample);
+        if (FAILED(result)) {
+            ready = false;
+            break;
+        }
+        if (sample) {
+            wave_collect(sample, peaks, (f64)stamp / 10000000.0, duration, channels, rate, storage, frames);
+            IMFSample_Release(sample);
+        }
+        if (flags & MF_SOURCE_READERF_ENDOFSTREAM) { break; }
+    }
+    if (ready && !wave_interrupted(wave, version, stop)) {
+        preview->data = storage;
+        preview->frames = storage ? frames : 0;
+        return true;
+    }
+    free(storage);
+    return false;
+}
+
 bool audio_wave_decode(producer_wave* wave, u64 version, const char* path, u16 peaks[PRODUCER_WAVE_BUCKETS],
-                       producer_pcm* preview, f64* duration_out, size_t limit) {
+                       producer_pcm* preview, f64* duration_out, size_t limit, volatile LONG* stop) {
+    if (wave_interrupted(wave, version, stop)) { return false; }
+
     wchar_t wide[PRODUCER_PATH];
     if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, wide, PRODUCER_PATH)) { return false; }
 
@@ -91,32 +129,15 @@ bool audio_wave_decode(producer_wave* wave, u64 version, const char* path, u16 p
     PropVariantClear(&value);
     u32 channels = 0, rate = 0;
     bool ready = duration > 0 && wave_open_pcm(reader, &channels, &rate);
-    size_t frames = 0;
-    i16* storage = NULL;
-    if (ready && ceil(duration * rate) * channels * sizeof(i16) <= limit) {
-        frames = (size_t)ceil(duration * rate);
-        storage = calloc(frames, channels * sizeof(i16));
-    }
-    while (ready && (storage || peaks) && !wave_interrupted(wave, version)) {
-        IMFSample* sample = NULL;
-        DWORD flags = 0;
-        LONGLONG stamp = 0;
-        result = IMFSourceReader_ReadSample(reader, MF_SOURCE_READER_FIRST_AUDIO_STREAM, 0, NULL, &flags, &stamp, &sample);
-        if (FAILED(result)) {
-            ready = false;
-            break;
-        }
-        if (sample) {
-            wave_collect(sample, peaks, (f64)stamp / 10000000.0, duration, channels, rate, storage, frames);
-            IMFSample_Release(sample);
-        }
-        if (flags & MF_SOURCE_READERF_ENDOFSTREAM) { break; }
-    }
+    producer_pcm pcm = {.channels = channels, .rate = rate};
+    if (ready) { ready = audio_wave_read_pcm(reader, wave, version, peaks, &pcm, duration, limit, stop); }
+
     IMFSourceReader_Release(reader);
-    if (ready && !wave_interrupted(wave, version)) {
-        *preview = (producer_pcm){.data = storage, .frames = storage ? frames : 0, .channels = channels, .rate = rate};
+    if (ready && !wave_interrupted(wave, version, stop)) {
+        *preview = pcm;
         return true;
     }
-    free(storage);
+
+    free((void*)pcm.data);
     return false;
 }

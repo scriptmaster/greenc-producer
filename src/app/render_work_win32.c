@@ -90,8 +90,13 @@ static HRESULT render_file(producer_render_job* job) {
     producer_pcm* tracks = calloc(PRODUCER_MAX_ITEMS, sizeof(*tracks));
     if (!tracks) { return E_OUTOFMEMORY; }
 
-    HRESULT hr = producer_render_read_audio(job->snapshot, tracks, job->row.message) ?
-        render_samples(job, tmp, tracks) : E_FAIL;
+    bool decoded = producer_render_read_audio(job->snapshot, tracks, job->row.message, &job->stop);
+    HRESULT hr = E_FAIL;
+    if (InterlockedCompareExchange(&job->stop, 0, 0)) {
+        hr = HRESULT_FROM_WIN32(ERROR_CANCELLED);
+    } else if (decoded) {
+        hr = render_samples(job, tmp, tracks);
+    }
     for (size_t i = 0; i < job->snapshot->project.source_count; ++i) { free((void*)tracks[i].data); }
     free(tracks);
     if (SUCCEEDED(hr) && !MoveFileExW(tmp, path, MOVEFILE_WRITE_THROUGH)) { hr = HRESULT_FROM_WIN32(GetLastError()); }
