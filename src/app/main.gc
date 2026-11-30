@@ -1,0 +1,12 @@
+/*
+ ** main.gc - 1 function.
+ ** main - Start the standalone GreenC Producer application.
+ ** See also: producer.h, producer_run.c.
+ */
+#include "producer.h"
+
+int main(void) {
+    let i32 result = producer_run();
+
+    return result;
+}

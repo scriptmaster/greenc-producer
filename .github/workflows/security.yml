@@ -1,0 +1,84 @@
+name: Release security checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  codeql:
+    name: CodeQL C/C++ source analysis
+    runs-on: windows-2025
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: c-cpp
+          build-mode: none
+          queries: security-extended
+      - uses: github/codeql-action/analyze@v4
+
+  advisories:
+    name: OSV.dev GreenC reference advisory lookup
+    runs-on: ubuntu-latest
+    steps:
+      - name: Query the public GreenC source reference
+        shell: bash
+        run: |
+          set -euo pipefail
+          commit=c61a78354dfe47f0a198505dcec18184721e686b
+          date -u +'%Y-%m-%d %H:%M:%S UTC'
+          printf 'GreenC source reference: %s\n' "$commit"
+          curl --fail --silent --show-error --retry 2 --max-time 30 \
+            -H 'Content-Type: application/json' \
+            --data "{\"commit\":\"$commit\"}" https://api.osv.dev/v1/query > "$RUNNER_TEMP/osv-result.json"
+          jq '{matches: (.vulns // [] | length), ids: [.vulns[]?.id]}' "$RUNNER_TEMP/osv-result.json"
+          printf '%s\n' 'This lookup covers the specified reference and OSV records. It excludes Windows system DLLs and optional separately installed software.'
+          test "$(jq '.vulns // [] | length' "$RUNNER_TEMP/osv-result.json")" -eq 0
+
+  antivirus:
+    name: Microsoft Defender release binary scan
+    runs-on: windows-2025
+    steps:
+      - name: Verify the two released file hashes and scan with Defender
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          (Get-Date).ToUniversalTime().ToString('u')
+          $root = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'producer-release')
+          $msi = Join-Path $root.FullName 'GreenC-Producer.msi'
+          Invoke-WebRequest 'https://producer.in.msheriff.com/downloads/1.1.0/GreenC-Producer.msi' -OutFile $msi
+          $msiHash = (Get-FileHash -LiteralPath $msi).Hash
+          if ($msiHash -ne '7DEEB5EA8913BDFDD8C78AA22BFE73EF703D6B38BF0673977E1D59180B59C0D0') { throw 'MSI SHA-256 mismatch.' }
+          "MSI SHA-256: $msiHash"
+          $extracted = Join-Path $root.FullName 'extracted'
+          $installerArgs = @('/a', ('"' + $msi + '"'), '/qn', ('TARGETDIR="' + $extracted + '"'))
+          $unpack = Start-Process msiexec.exe -ArgumentList $installerArgs -WindowStyle Hidden -Wait -PassThru
+          if ($unpack.ExitCode -ne 0) { throw "Administrative extraction failed: $($unpack.ExitCode)" }
+          $exe = Get-ChildItem -LiteralPath $extracted -Filter greenc_producer.exe -File -Recurse | Select-Object -First 1
+          if (!$exe) { throw 'The MSI payload executable was not found.' }
+          $exeHash = (Get-FileHash -LiteralPath $exe.FullName).Hash
+          if ($exeHash -ne '7A36DD6C8ADC608EC76D79BF109797B52A1FB2C190B29038DE27FD8DC0A6271E') { throw 'EXE SHA-256 mismatch.' }
+          "EXE SHA-256: $exeHash"
+          $status = Get-MpComputerStatus
+          $status | Select-Object AntivirusEnabled,AMEngineVersion,AMProductVersion,AntivirusSignatureVersion | Format-List
+          if (!$status.AntivirusEnabled) { throw 'Microsoft Defender Antivirus is unavailable on this runner.' }
+          $scan = Get-ChildItem 'C:/ProgramData/Microsoft/Windows Defender/Platform/*/MpCmdRun.exe' -File |
+              Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$scan) { throw 'The Microsoft Defender scanner was not found.' }
+          foreach ($file in $msi, $exe.FullName) {
+              $result = & $scan.FullName -Scan -ScanType 3 -File $file -DisableRemediation
+              $exit = $LASTEXITCODE
+              $result
+              if ($exit -ne 0 -or ($result -join " ") -notmatch 'found no threats') {
+                  throw "Defender did not report a clean completed scan for $file (exit $exit)."
+              }
+          }
